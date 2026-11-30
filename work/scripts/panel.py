@@ -79,14 +79,16 @@ def connect(token: str | None = None) -> duckdb.DuckDBPyConnection:
 
 def build_page_month(con: duckdb.DuckDBPyConnection) -> None:
     """Monthly search metrics per page. Position is impression-weighted
-    (sum of daily avg_position * impressions / impressions), days without impressions ignored.
+    (sum of daily avg_position * impressions / impressions); days without impressions, and days whose
+    avg_position is 0 (= no position data, not rank 0), are ignored for position.
     Months before the client's gsc_data_start, and the client's first (partial) GSC month, are dropped."""
     con.execute("""
     CREATE OR REPLACE TABLE page_month AS
     WITH d AS (
         SELECT f.client_hash_id, f.content_hash_id,
                DATE_TRUNC('month', f.report_date)::DATE AS month,
-               f.report_date, f.gsc_impressions AS imps, f.gsc_clicks AS clicks, f.gsc_avg_position AS pos,
+               f.report_date, f.gsc_impressions AS imps, f.gsc_clicks AS clicks,
+               CASE WHEN f.gsc_avg_position > 0 THEN f.gsc_avg_position END AS pos,   -- 0 = no position data
                CASE WHEN f.ga4_data_available IS TRUE THEN f.ga4_sessions END AS sessions,
                CASE WHEN f.ga4_data_available IS TRUE THEN f.ga4_engaged_sessions END AS engaged
         FROM fact_daily f
@@ -95,10 +97,11 @@ def build_page_month(con: duckdb.DuckDBPyConnection) -> None:
     SELECT d.client_hash_id, d.content_hash_id, d.month,
            SUM(imps)                                                   AS imps,
            SUM(clicks)                                                 AS clicks,
-           SUM(CASE WHEN imps > 0 THEN pos * imps END) / NULLIF(SUM(CASE WHEN imps > 0 THEN imps END), 0) AS pos,
+           SUM(CASE WHEN imps > 0 AND pos IS NOT NULL THEN pos * imps END)
+               / NULLIF(SUM(CASE WHEN imps > 0 AND pos IS NOT NULL THEN imps END), 0) AS pos,
            MIN(CASE WHEN imps > 0 THEN pos END)                        AS best_day_pos,
            STDDEV_SAMP(CASE WHEN imps > 0 THEN pos END)                AS pos_std,
-           COUNT(CASE WHEN imps > 0 THEN 1 END)                        AS days_with_imps,
+           COUNT(CASE WHEN imps > 0 AND pos IS NOT NULL THEN 1 END)    AS days_with_imps,
            COUNT(CASE WHEN imps > 0 AND pos <= 3 THEN 1 END)           AS days_top3,
            SUM(sessions)                                               AS sessions,
            SUM(engaged)                                                AS engaged_sessions

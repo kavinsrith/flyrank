@@ -140,6 +140,9 @@ print("2) Grain of page_month: duplicate (content, month) rows ->",
       q("SELECT COUNT(*) AS n FROM (SELECT content_hash_id, month FROM page_month GROUP BY 1,2 HAVING COUNT(*) > 1)").n[0])
 print("3) gsc_data_available is three-valued (TRUE / FALSE / NULL):")
 print(q("SELECT gsc_data_available, COUNT(*) AS rows FROM fact_daily GROUP BY 1 ORDER BY 2 DESC").to_string(index=False))
+print("3b) Days WITH impressions but avg_position = 0 (no position data, not rank 0). Excluded from position averages:")
+print(q("""SELECT COUNT(*) AS rows, ROUND(COUNT(*) / (SELECT COUNT(*) FROM fact_daily WHERE gsc_impressions > 0)::DOUBLE, 4) AS share
+           FROM fact_daily WHERE gsc_impressions > 0 AND gsc_avg_position <= 0""").to_string(index=False))
 print("4) Position check: gsc_sum_position vs avg_position x impressions (correlation, March 2026):")
 print(q("""SELECT ROUND(CORR(gsc_sum_position, gsc_avg_position * gsc_impressions), 4) AS corr
            FROM fact_daily WHERE month = '2026-03' AND gsc_impressions > 0""").to_string(index=False))
