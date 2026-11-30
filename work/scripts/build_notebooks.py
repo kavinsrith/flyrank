@@ -370,10 +370,12 @@ audit.round(4)
 # ------------------------------------------------------------------------------------------
 "w07_action_playbook": {
 1: SETUP + '''
-# Final model: the ML-08 winner, refit on every labeled month, scores the newest month (outcome not known yet)
+# Final model: the ML-08 winner (highest mean average precision on the development months = gradient-boosted
+# trees), refit on every labeled month, scores the newest month (outcome not known yet)
+FINAL = "gbt"
 models = panel.default_models()
 X, y = panel.make_xy(lab); y = y.astype(int)
-final = models["logreg"]().fit(X, y)
+final = models[FINAL]().fit(X, y)
 cur = df[df.is_scoring_month == 1].copy()
 Xc, _ = panel.make_xy(cur)
 Xc = Xc.reindex(columns=X.columns, fill_value=0.0)
@@ -409,7 +411,7 @@ print(f"{len(needs_check)} of the top 50 need an extra human check (low volume o
 ''',
 4: '''# Monitoring: the backtest gives the expected range; alert when a month falls outside it
 DEV = pd.to_datetime(["2025-10-01", "2025-11-01", "2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01"])
-hist_res, _ = panel.rolling_backtest(lab, DEV, {"logreg": models["logreg"]})
+hist_res, _ = panel.rolling_backtest(lab, DEV, {FINAL: models[FINAL]})
 panel.ensure_page_month(con)
 mon = hist_res.pivot_table(index="month", columns="method", values="p@50")
 mon["base_rate"] = hist_res.groupby("month").base_rate.first()
@@ -418,7 +420,7 @@ share = con.sql("""SELECT strftime(month, '%Y-%m') AS month, AVG((pos <= 3)::INT
 mon = mon.join(share)
 print(mon.round(3).to_string())
 fig, ax = plt.subplots(figsize=(7.5, 3.5))
-mon[["logreg", "rule"]].plot(ax=ax, marker="o"); mon["base_rate"].plot(ax=ax, ls="--", color="grey", label="base rate")
+mon[[FINAL, "rule"]].plot(ax=ax, marker="o"); mon["base_rate"].plot(ax=ax, ls="--", color="grey", label="base rate")
 ax.set_ylabel("precision@50 (within month)"); ax.set_title("Monthly precision@50: model vs rule vs base rate"); ax.legend()
 plt.tight_layout(); plt.show()
 ''',
@@ -478,7 +480,7 @@ spread = r_dev.groupby("method")["p@50"].agg(["min", "max"])
 print("precision@50 range across development months:"); print(spread.round(2).to_string())
 ''',
 6: '''X, y = panel.make_xy(lab); y = y.astype(int)
-final = models["logreg"]().fit(X, y)
+final = models["gbt"]().fit(X, y)        # ML-08 winner by development-month average precision
 cur = df[df.is_scoring_month == 1].copy()
 Xc, _ = panel.make_xy(cur); Xc = Xc.reindex(columns=X.columns, fill_value=0.0)
 cur["p_top3_next"] = final.predict_proba(Xc)[:, 1]
