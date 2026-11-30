@@ -172,6 +172,8 @@ def build_dataset(con: duckdb.DuckDBPyConnection, use_cache: bool = True) -> pd.
     ctx["month"] = pd.to_datetime(ctx["month"])
     df = df.merge(ctx, on=["client_hash_id", "month"], how="left")
     df["pos_vs_client_median"] = df["pos"] - df["client_median_pos"]
+    # DuckDB returns rows in no fixed order; sort so splits, client draws and score ties reproduce exactly
+    df = df.sort_values(["month", "client_hash_id", "content_hash_id"], kind="stable").reset_index(drop=True)
     df.to_parquet(cache, index=False)
     return df
 
@@ -255,7 +257,7 @@ def rolling_backtest(df: pd.DataFrame, test_months, models: dict, group_holdout:
         tr = df["month"] < m
         te = df["month"] == m
         if group_holdout:
-            clients = df.loc[te, "client_hash_id"].unique()
+            clients = np.sort(df.loc[te, "client_hash_id"].unique())
             held = set(rng.choice(clients, size=max(1, int(0.3 * len(clients))), replace=False))
             is_held = df["client_hash_id"].isin(held)
             tr, te = tr & ~is_held, te & is_held
