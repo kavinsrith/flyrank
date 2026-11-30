@@ -50,12 +50,20 @@ def get_token() -> str:
 
 def download(token: str | None = None) -> Path:
     """Download dims + all daily-fact month partitions (cached on disk per runtime)."""
+    import time
     from huggingface_hub import snapshot_download
-    snapshot_download(
-        repo_id=REPO_ID, repo_type="dataset", local_dir=DATA_DIR, token=token or get_token(),
-        allow_patterns=["dim_clients.parquet", "dim_content.parquet",
-                        "fact_content_daily_performance/month=*/*.parquet"],
-    )
+    for attempt in range(6):          # on Colab the secret-access prompt can race the first call: retry
+        try:
+            snapshot_download(
+                repo_id=REPO_ID, repo_type="dataset", local_dir=DATA_DIR, token=token or get_token(),
+                allow_patterns=["dim_clients.parquet", "dim_content.parquet",
+                                "fact_content_daily_performance/month=*/*.parquet"],
+            )
+            return DATA_DIR
+        except Exception as e:  # 401 / gated until access is granted
+            if attempt == 5 or not any(s in str(e) for s in ("401", "gated", "Gated", "restricted")):
+                raise
+            time.sleep(10)
     return DATA_DIR
 
 
