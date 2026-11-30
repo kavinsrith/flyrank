@@ -1,0 +1,72 @@
+{
+ "scoring_month": "2026-06",
+ "candidates": 70270,
+ "top50_actions": {
+  "protect + polish: tighten title/intro, add internal links, no big rewrites": 47,
+  "monitor": 3
+ },
+ "top50_confidence": {
+  "low": 29,
+  "medium": 17,
+  "high": 4
+ },
+ "monitoring_p50": [
+  {
+   "month": "2025-10",
+   "gbt": 0.5,
+   "rule": 0.28,
+   "base_rate": 0.064,
+   "panel_top3_share": 0.1042
+  },
+  {
+   "month": "2025-11",
+   "gbt": 0.52,
+   "rule": 0.42,
+   "base_rate": 0.0484,
+   "panel_top3_share": 0.0956
+  },
+  {
+   "month": "2025-12",
+   "gbt": 0.6,
+   "rule": 0.34,
+   "base_rate": 0.047,
+   "panel_top3_share": 0.0917
+  },
+  {
+   "month": "2026-01",
+   "gbt": 0.54,
+   "rule": 0.4,
+   "base_rate": 0.0546,
+   "panel_top3_share": 0.0846
+  },
+  {
+   "month": "2026-02",
+   "gbt": 0.18,
+   "rule": 0.12,
+   "base_rate": 0.0204,
+   "panel_top3_share": 0.0981
+  },
+  {
+   "month": "2026-03",
+   "gbt": 0.26,
+   "rule": 0.1,
+   "base_rate": 0.0121,
+   "panel_top3_share": 0.0676
+  },
+  {
+   "month": "2026-04",
+   "gbt": 0.02,
+   "rule": 0.02,
+   "base_rate": 0.0014,
+   "panel_top3_share": 0.0288
+  },
+  {
+   "month": "2026-05",
+   "gbt": 0.18,
+   "rule": 0.4,
+   "base_rate": 0.0162,
+   "panel_top3_share": 0.006
+  }
+ ],
+ "_source": "printed by work/notebooks/w07_action_playbook.ipynb (section 5)"
+}
