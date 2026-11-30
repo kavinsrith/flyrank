@@ -80,7 +80,7 @@ def connect(token: str | None = None) -> duckdb.DuckDBPyConnection:
 def build_page_month(con: duckdb.DuckDBPyConnection) -> None:
     """Monthly search metrics per page. Position is impression-weighted
     (sum of daily avg_position * impressions / impressions); days without impressions, and days whose
-    avg_position is 0 (= no position data, not rank 0), are ignored for position.
+    avg_position is below 1 (0 = no position data; rank 1 is the best possible), are ignored for position.
     Months before the client's gsc_data_start, and the client's first (partial) GSC month, are dropped."""
     con.execute("""
     CREATE OR REPLACE TABLE page_month AS
@@ -88,7 +88,7 @@ def build_page_month(con: duckdb.DuckDBPyConnection) -> None:
         SELECT f.client_hash_id, f.content_hash_id,
                DATE_TRUNC('month', f.report_date)::DATE AS month,
                f.report_date, f.gsc_impressions AS imps, f.gsc_clicks AS clicks,
-               CASE WHEN f.gsc_avg_position > 0 THEN f.gsc_avg_position END AS pos,   -- 0 = no position data
+               CASE WHEN f.gsc_avg_position >= 1 THEN f.gsc_avg_position END AS pos,  -- 0 / <1 = no valid position
                CASE WHEN f.ga4_data_available IS TRUE THEN f.ga4_sessions END AS sessions,
                CASE WHEN f.ga4_data_available IS TRUE THEN f.ga4_engaged_sessions END AS engaged
         FROM fact_daily f
