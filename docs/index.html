@@ -52,9 +52,11 @@ footer { color: var(--muted); font-size: 14px; margin-top: 50px; }
 <ul>
 <li><strong>Source:</strong> the FlyRank pseudonymized warehouse release (v20260703), read as Parquet with DuckDB. I used <code>fact_content_daily_performance</code> (78,835,655 daily rows, 2025-01-27 to 2026-06-30), <code>dim_clients</code> and <code>dim_content</code>.</li>
 <li><strong>What I built:</strong> 1,487,681 page-months, then <strong>521,930 candidate page-months</strong> (average position 3-20, at least 100 impressions) from 57 clients. Of these, 451,660 have a known next-month outcome and 70,270 (June 2026) are the live scoring month.</li>
-<li><strong>Two data issues found and fixed:</strong></li>
+<li><strong>Two data issues found and fixed:</strong><ol>
 <li><strong>Impossible positions.</strong> Of 28.97M days with impressions, 1,393,857 (4.8%) had position 0 and 652,690 (2.3%) had a position between 0 and 1. My first panel averaged these in, which created fake breakthroughs. Excluding them moved the base rate from 3.4% to 2.75%.</li>
 <li><strong>Non-deterministic row order.</strong> DuckDB doesn't guarantee row order, so client draws and score ties changed between runs. The panel is now sorted, and reruns are identical.</li>
+</ol>
+</li>
 <li><strong>Leakage controls:</strong> features only use month M or earlier, and the label only uses M+1 (verified: 0 misaligned rows). Same-window trend buckets, the query table (whose window overlaps the labels) and export-day update dates are excluded. IDs are used only for joins and splits.</li>
 <li><strong>Public safety:</strong> only pseudonymized IDs and aggregates appear anywhere. No client names, URLs, queries or titles.</li>
 </ul>

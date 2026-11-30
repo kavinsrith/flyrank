@@ -23,8 +23,8 @@ Every month a content team faces thousands of pages that rank on page one but ju
 - **Source:** the FlyRank pseudonymized warehouse release (v20260703), read as Parquet with DuckDB. I used `fact_content_daily_performance` (78,835,655 daily rows, 2025-01-27 to 2026-06-30), `dim_clients` and `dim_content`.
 - **What I built:** 1,487,681 page-months, then **521,930 candidate page-months** (average position 3-20, at least 100 impressions) from 57 clients. Of these, 451,660 have a known next-month outcome and 70,270 (June 2026) are the live scoring month.
 - **Two data issues found and fixed:**
-  1. **Impossible positions.** Of 28.97M days with impressions, 1,393,857 (4.8%) had position 0 and 652,690 (2.3%) had a position between 0 and 1. My first panel averaged these in, which created fake breakthroughs. Excluding them moved the base rate from 3.4% to 2.75%.
-  2. **Non-deterministic row order.** DuckDB doesn't guarantee row order, so client draws and score ties changed between runs. The panel is now sorted, and reruns are identical.
+    1. **Impossible positions.** Of 28.97M days with impressions, 1,393,857 (4.8%) had position 0 and 652,690 (2.3%) had a position between 0 and 1. My first panel averaged these in, which created fake breakthroughs. Excluding them moved the base rate from 3.4% to 2.75%.
+    2. **Non-deterministic row order.** DuckDB doesn't guarantee row order, so client draws and score ties changed between runs. The panel is now sorted, and reruns are identical.
 - **Leakage controls:** features only use month M or earlier, and the label only uses M+1 (verified: 0 misaligned rows). Same-window trend buckets, the query table (whose window overlaps the labels) and export-day update dates are excluded. IDs are used only for joins and splits.
 - **Public safety:** only pseudonymized IDs and aggregates appear anywhere. No client names, URLs, queries or titles.
 
