@@ -259,6 +259,8 @@ def rolling_backtest(df: pd.DataFrame, test_months, models: dict, group_holdout:
             held = set(rng.choice(clients, size=max(1, int(0.3 * len(clients))), replace=False))
             is_held = df["client_hash_id"].isin(held)
             tr, te = tr & ~is_held, te & is_held
+        if te.sum() == 0 or tr.sum() == 0:
+            continue
         part = df.loc[te, ["month", "client_hash_id", "content_hash_id", "label_top3_next"]].copy()
         part["score_rule"] = rule_score(df.loc[te]).values
         for name, make in models.items():
