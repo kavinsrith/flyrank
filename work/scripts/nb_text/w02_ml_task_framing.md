@@ -13,18 +13,18 @@ The check below recomputes the label from the month M+1 columns and it matches. 
 ## @3
 **Metric: precision@10 inside each month**, because a reviewer realistically looks at around 10 pages a month. Precision@50 and average precision are the backups, since @10 is noisy (one page = 10 points).
 
-"Good" means two things: clearly above that month's base rate (what a random top 10 would score) *and* above the transparent rule baseline from ML-07. Accuracy is useless here. The base rate swings from 0.2% to 10.5% by month, so "always predict no" would be 89.5-99.8% accurate and completely useless.
+"Good" means two things: clearly above that month's base rate (what a random top 10 would score) *and* above the transparent rule baseline from ML-07. Accuracy is useless here. The base rate swings from 0.1% to 9.2% by month, so "always predict no" would be 91-99.9% accurate and completely useless.
 
-The table already shows the rule is strong in some months (P@10 = 0.5-0.7) and gets almost nothing right in others (P@10 of 0.1, 0.1 and 0.0 in Feb-Apr 2026). That's the bar a model has to clear.
+The table already shows the rule is strong in some months (P@10 = 0.4-0.6) and gets almost nothing right in others (P@10 of 0.1, 0.0 and 0.0 in Feb-Apr 2026). That's the bar a model has to clear.
 
 ## @4
-**One row = one page in one month (page-month).** There are 510,410 candidate page-months: 440,320 with a known outcome, plus 70,090 from June 2026, the newest month, whose outcome (July) isn't in the data yet. They cover 131,772 pages from 57 clients. The grain check below confirms there are no duplicate (page, month) rows.
+**One row = one page in one month (page-month).** There are 521,930 candidate page-months: 451,660 with a known outcome, plus 70,270 from June 2026, the newest month, whose outcome (July) isn't in the data yet. They cover 132,312 pages from 57 clients. The grain check below confirms there are no duplicate (page, month) rows.
 
 ## @5
 **Because the signals interact, and the right thresholds move over time.**
 
-- Being close to the top 3 matters most, but *how* a page got there changes the odds a lot. At positions 4-5, pages that already hit the top 3 on some days of month M broke through **6.9%** of the time, vs **1.4%** for pages that never did (5x). At positions 7-10 it's 2.0% vs 0.3% (about 7x).
-- Momentum adds less than you'd think on top of position. At positions 3-4 it's 19.9% if the page improved by 1+ spots vs 16.1% if not.
-- Clients differ a lot. Among clients with enough data, the breakthrough rate ranges from 0% to 6.9% (median 0.9%), so the same page profile means different things on different sites.
+- Being close to the top 3 matters most, but *how* a page got there changes the odds a lot. At positions 4-5, pages that already hit the top 3 on some days of month M broke through **5.6%** of the time, vs **1.3%** for pages that never did (about 4x). At positions 7-10 it's 1.3% vs 0.2% (about 6x).
+- Momentum adds less than you'd think on top of position. At positions 3-4 it's 17.9% if the page improved by 1+ spots vs 15.0% if not.
+- Clients differ a lot. Among clients with enough data, the breakthrough rate ranges from 0% to 6.3% (median 0.7%), so the same page profile means different things on different sites.
 
 An if-statement can capture one of these at a time. Weighing position, best day, volatility, momentum, demand and client context together is what a model is for. And since the panel-wide share of top-3 pages dropped sharply in spring 2026 (see ML-04), any hand-tuned thresholds would go stale anyway.
