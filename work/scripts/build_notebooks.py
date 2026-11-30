@@ -546,6 +546,40 @@ def build(stem):
     print("built", path.relative_to(ROOT))
 
 
+def apply_text(stem):
+    """Insert markdown from nb_text/<stem>.md into an EXECUTED notebook without touching code or outputs."""
+    path = NB_DIR / f"{stem}.ipynb"
+    nb = json.load(open(path))
+    text = load_text(stem)
+    out = []
+    for c in nb["cells"]:
+        src = "".join(c["source"])
+        if c["cell_type"] == "markdown" and src.startswith("# ") and "intro" in text:
+            c["source"] = src.split("\n\n")[0] + "\n\n" + src.split("\n\n")[1] + "\n\n" + text["intro"]
+        elif c["cell_type"] == "markdown" and re.match(r"## \d", src):
+            sec = re.match(r"## (\d)", src).group(1)
+            parts = src.strip().split("\n\n")
+            c["source"] = parts[0] + "\n\n" + parts[1] + ("\n\n" + text[sec] if sec in text else "")
+        elif c["cell_type"] == "markdown" and src.startswith("## ML-12") :
+            continue                                    # re-added below from text["closing"]
+        elif c["cell_type"] == "markdown" and src.startswith("## Self-check"):
+            if "closing" in text:
+                out.append(md(text["closing"]))
+            if "selfcheck" in text:
+                c["source"] = text["selfcheck"]
+        out.append(c)
+    nb["cells"] = out
+    for i, c in enumerate(nb["cells"]):
+        c["id"] = f"c{i:02d}"
+    json.dump(nb, open(path, "w"), indent=1, ensure_ascii=False)
+    print("text applied", path.relative_to(ROOT))
+
+
 if __name__ == "__main__":
-    for stem in (sys.argv[1:] or list(CODE)):
-        build(stem)
+    args = sys.argv[1:]
+    if args and args[0] == "--text":
+        for stem in args[1:]:
+            apply_text(stem)
+    else:
+        for stem in (args or list(CODE)):
+            build(stem)
