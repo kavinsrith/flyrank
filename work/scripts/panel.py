@@ -120,7 +120,6 @@ def build_dataset(con: duckdb.DuckDBPyConnection, use_cache: bool = True) -> pd.
         LEFT JOIN pm p2 ON p2.content_hash_id = m.content_hash_id AND p2.month = m.month - INTERVAL 2 MONTH
         LEFT JOIN pm n  ON n.content_hash_id  = m.content_hash_id AND n.month  = m.month + INTERVAL 1 MONTH
         WHERE m.pos > {CAND_MIN_POS} AND m.pos <= {CAND_MAX_POS} AND m.imps >= {MIN_IMPS}
-          AND m.month < (SELECT MAX(month) FROM pm)          -- need an observable next month
     )
     SELECT j.*,
            c.content_type, c.main_intent, c.search_volume, c.competition, c.cpc,
@@ -133,7 +132,10 @@ def build_dataset(con: duckdb.DuckDBPyConnection, use_cache: bool = True) -> pd.
     days_in_month = df["month"].dt.days_in_month
 
     # ---- label (month M+1 only) ----
-    df["label_top3_next"] = ((df["pos_next"] <= 3) & (df["imps_next"] >= MIN_IMPS_NEXT)).astype(int)
+    last_month = df["month"].max()             # newest month: no M+1 yet -> scoring rows, label unknown
+    df["is_scoring_month"] = (df["month"] == last_month).astype(int)
+    df["label_top3_next"] = ((df["pos_next"] <= 3) & (df["imps_next"] >= MIN_IMPS_NEXT)).astype(float)
+    df.loc[df["is_scoring_month"] == 1, "label_top3_next"] = np.nan
 
     # ---- features (month M and earlier only) ----
     df["ctr"] = df["clicks"] / df["imps"]
@@ -172,7 +174,11 @@ NUMERIC_FEATURES = [
 ]
 CATEGORICAL_FEATURES = ["content_type", "main_intent"]
 # never features: label inputs and anything from month M+1, plus IDs
-NEVER_FEATURES = ["pos_next", "imps_next", "label_top3_next", "client_hash_id", "content_hash_id"]
+NEVER_FEATURES = ["pos_next", "imps_next", "label_top3_next", "client_hash_id", "content_hash_id", "is_scoring_month"]
+
+
+def labeled(df: pd.DataFrame) -> pd.DataFrame:
+    return df[df["label_top3_next"].notna()].reset_index(drop=True)
 
 
 def precision_at_k(scores, labels, k: int) -> float:
@@ -182,6 +188,7 @@ def precision_at_k(scores, labels, k: int) -> float:
 
 def monthly_precision_at_k(df: pd.DataFrame, score_col: str, k: int, label_col: str = "label_top3_next") -> float:
     """Average over months of precision@k computed inside each month (the queue is monthly)."""
+    df = df[df[label_col].notna()]
     vals = [precision_at_k(g[score_col], g[label_col], k) for _, g in df.groupby("month") if len(g) >= k]
     return float(np.mean(vals)) if vals else float("nan")
 
@@ -229,7 +236,9 @@ def rolling_backtest(df: pd.DataFrame, test_months, models: dict, group_holdout:
     from sklearn.metrics import average_precision_score, roc_auc_score
     rng = np.random.default_rng(seed)
     rows, scored = [], []
+    df = df[df["label_top3_next"].notna()].reset_index(drop=True)
     X_all, y_all = make_xy(df)
+    y_all = y_all.astype(int)
     for m in pd.to_datetime(test_months):
         tr = df["month"] < m
         te = df["month"] == m
