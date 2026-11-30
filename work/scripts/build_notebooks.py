@@ -392,15 +392,23 @@ def action(r):
     return "monitor"
 
 cur["action"] = cur.apply(action, axis=1)
-q90 = cur.p_top3_next.quantile(0.99)
-cur["confidence"] = np.select([(cur.p_top3_next >= q90) & (cur.imps >= 300), cur.p_top3_next >= cur.p_top3_next.quantile(0.95)],
-                              ["high", "medium"], "low")
-queue = cur.sort_values("p_top3_next", ascending=False).reset_index(drop=True)
+# Confidence from the model probability, downgraded one level for low volume or a volatile position
+level = np.select([cur.p_top3_next >= 0.5, cur.p_top3_next >= 0.3], [2, 1], 0)
+level = level - ((cur.imps < 300) | (cur.pos_std > 3)).astype(int)
+cur["confidence"] = pd.Series(np.clip(level, 0, 2), index=cur.index).map({2: "high", 1: "medium", 0: "low"})
+queue_raw = cur.sort_values("p_top3_next", ascending=False)
+# Per-client cap: no single site can take over the review list (max 10 pages per client)
+CAP = 10
+queue = (queue_raw.assign(client_rank=queue_raw.groupby("client_hash_id").cumcount() + 1)
+         .query("client_rank <= @CAP").drop(columns="client_rank").reset_index(drop=True))
 queue.index += 1
+print(f"Uncapped top 50 comes from {queue_raw.head(50).client_hash_id.nunique()} clients; "
+      f"with a cap of {CAP} per client it covers {queue.head(50).client_hash_id.nunique()} clients.")
 print(f"Scoring month {cur.month.max():%Y-%m} -> predicting {cur.month.max() + pd.offsets.MonthBegin(1):%Y-%m}; {len(cur):,} candidates")
 queue.head(25)[["content_hash_id", "pos", "best_day_pos", "pos_delta_1", "imps", "p_top3_next", "reason_codes", "action", "confidence"]].round(3)
 ''',
 2: '''print("Action mix in the top 50:"); print(queue.head(50).action.value_counts().to_string())
+print("\nAction mix in the top 200:"); print(queue.head(200).action.value_counts().to_string())
 print("\\nConfidence mix in the top 50:"); print(queue.head(50).confidence.value_counts().to_string())
 print(f"\\nTop 50 spread over {queue.head(50).client_hash_id.nunique()} clients (pseudonymized).")
 ''',
