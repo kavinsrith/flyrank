@@ -19,18 +19,18 @@ May 2026 (outcome = June 2026) is sealed and only opened once, in ML-09.
 | method | P@10 | P@50 | avg precision | AUC |
 |---|---|---|---|---|
 | rule (ML-07) | 0.175 | 0.160 | 0.101 | 0.853 |
-| logistic regression | 0.275 | 0.270 | 0.124 | 0.873 |
-| gradient-boosted trees | **0.350** | 0.265 | **0.134** | **0.877** |
+| logistic regression | **0.275** | **0.270** | 0.124 | 0.873 |
+| gradient-boosted trees | **0.275** | 0.250 | **0.137** | **0.877** |
 
-Both models beat the rule. The trees double the rule's precision@10, and both models get about 1.7x its precision@50. Month by month: January is easy for everyone (P@10 of 0.5-0.6). In February both models hit 0.5 vs the rule's 0.1. In March the trees hit 0.4 while logistic regression gets 0.1 and the rule 0. In April *everything* is about 0, because only 103 of 72,734 candidates broke through that month (the panel-wide shift from ML-04).
+Both models beat the rule on every metric. Their precision@10 is about 1.6x the rule's, and they tie each other there. Logistic regression is slightly better at precision@50, and the trees are best on average precision and AUC, so they order the whole list best. Month by month: January is easy for everyone (P@10 of 0.5-0.6). In February the models hit 0.5 and 0.3 vs the rule's 0.1. In March the trees hit 0.3 while logistic regression gets 0.1 and the rule 0. In April *everything* is about 0, because only 103 of 72,734 candidates broke through that month (the panel-wide shift from ML-04).
 
-**With clients held out, the edge mostly disappears:** logistic regression AP 0.065 vs rule 0.057 vs trees 0.053, and P@50 0.09 vs 0.05 vs 0.05. The held-out groups also happen to have a very low base rate (0.4%). The trees lean on patterns from clients they've already seen, so they don't transfer to new sites any better than the rule does.
+**With clients held out, the edge disappears:** the rule's average precision (0.112) is actually higher than the trees' (0.094) and logistic regression's (0.091), with precision@50 about the same (0.18 vs 0.175 vs 0.155). Part of what the models learn is client-specific, so on a site they've never seen, a sharp rule is just as good.
 
-**Decision:** by the pre-set rule, **gradient-boosted trees** become the final model for the monthly queue. That queue is for existing clients, which is exactly the time-split setting. For a brand-new client, logistic regression is the safer fallback.
+**Decision:** by the pre-set rule (highest development-month average precision), **gradient-boosted trees** become the final model for the monthly queue of existing clients, which is the time-split setting. For a brand-new client, the rule or logistic regression is the safer choice.
 
 ## @4
-**What the trees lean on** (permutation importance, March 2026): average position dominates (0.058 drop in AP when shuffled). Next come **coverage** (the share of days in the month with impressions and a valid position, 0.029), **impressions** (0.024), **two-month momentum** `pos_delta_2` (0.014) and **client context** (`client_top3_share`, 0.013). Best-day position and CTR matter much less once those are in.
+**What the trees lean on** (permutation importance, March 2026): average position dominates (0.033 drop in AP when shuffled). Next come **coverage** (the share of days in the month with impressions and a valid position, 0.018), **share of days already in the top 3** (0.014), **impressions** (0.010) and **two-month momentum** `pos_delta_2` (0.008). Best-day position and content age add a little, and client context much less than I expected.
 
-So beyond "how close is it", the model rewards pages that show up *consistently* with real volume and have been climbing for two months. That's information the rule ignores.
+So beyond "how close is it", the model rewards pages that show up *consistently*, already spend part of the month in the top 3, and have real volume. That's information the rule ignores.
 
-**Where it's wrong:** the top-50 hits and misses look almost the same (median position 3.18 vs 3.14, best day 1.19 vs 1.12, share of days in the top 3 0.52 for both). Like the rule, the model's top picks are mostly pages sitting right on the top-3 line, and whether they tip over looks partly like noise. The top-50 hit rate by month (0.58, 0.22, 0.24, 0.02) follows the panel-wide base rate. **When the whole panel shifts, no ranking saves you.** That's the main limit I carry into ML-09 and the playbook.
+**Where it's wrong:** the top-50 hits and misses sit at the same average position (3.11 vs 3.12). The hits spent slightly more days in the top 3 (0.56 vs 0.52), had more volume (median 1,852 vs 1,407 impressions) and fell less the month before (-0.20 vs -0.59 positions), but those differences are small. Like the rule, the model's top picks are mostly pages right on the top-3 line, and whether they tip over looks partly like noise. The top-50 hit rate by month (0.54, 0.18, 0.26, 0.02) follows the panel-wide base rate. **When the whole panel shifts, no ranking saves you.** That's the main limit I carry into ML-09 and the playbook.
