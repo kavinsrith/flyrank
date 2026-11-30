@@ -1,7 +1,12 @@
 import subprocess, sys, os
 subprocess.run([sys.executable, "-m", "pip", "-q", "install", "duckdb", "huggingface_hub"], check=True)
 from google.colab import userdata
-TOK = userdata.get("HF_TOKEN")
+TOK = None
+for _n in ("HF_TOKEN", "HF_Token", "hf_token"):
+    try:
+        TOK = userdata.get(_n); break
+    except Exception:
+        pass
 from huggingface_hub import HfApi
 api = HfApi(token=TOK)
 info = api.dataset_info("FlyRank/internship-warehouse", files_metadata=True)
