@@ -1,3 +1,4 @@
+import os; os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 import subprocess, sys, os, time
 subprocess.run([sys.executable, "-m", "pip", "-q", "install", "duckdb", "huggingface_hub"], check=True)
 if not os.path.isdir("/content/repo"):

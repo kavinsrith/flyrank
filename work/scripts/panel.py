@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 
 import duckdb
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 import numpy as np
 import pandas as pd
 
