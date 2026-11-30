@@ -148,6 +148,16 @@ def build_dataset(con: duckdb.DuckDBPyConnection, use_cache: bool = True) -> pd.
     df["content_age_days"] = (month_end - pd.to_datetime(df["content_created_date"])).dt.days
     df["engaged_rate"] = df["engaged_sessions"] / df["sessions"].where(df["sessions"] > 0)
     df["log_search_volume"] = np.log1p(df["search_volume"])
+    ctx = con.sql("""
+        SELECT client_hash_id, month,
+               AVG((pos <= 3)::INT) AS client_top3_share,
+               MEDIAN(pos)          AS client_median_pos,
+               COUNT(*)             AS client_pages
+        FROM page_month WHERE imps >= 50 GROUP BY 1, 2
+    """).df()
+    ctx["month"] = pd.to_datetime(ctx["month"])
+    df = df.merge(ctx, on=["client_hash_id", "month"], how="left")
+    df["pos_vs_client_median"] = df["pos"] - df["client_median_pos"]
     df.to_parquet(cache, index=False)
     return df
 
@@ -158,6 +168,7 @@ NUMERIC_FEATURES = [
     "log_imps", "imps_growth", "ctr",
     "content_age_days", "engaged_rate", "log_search_volume", "competition", "cpc",
     "word_count", "keyword_token_count",
+    "client_top3_share", "client_median_pos", "pos_vs_client_median",
 ]
 CATEGORICAL_FEATURES = ["content_type", "main_intent"]
 # never features: label inputs and anything from month M+1, plus IDs
@@ -200,3 +211,57 @@ def setup_repo_root() -> None:
     """Move to the repo root so relative paths (work/outputs, data/raw) resolve."""
     while not Path("work").is_dir() and Path.cwd() != Path("/"):
         os.chdir("..")
+
+
+def make_xy(df: pd.DataFrame):
+    """Feature matrix with one-hot categoricals; NaNs left for HistGradientBoosting,
+    imputed (median + missing flags) for linear models by the caller's pipeline."""
+    X = df[NUMERIC_FEATURES].copy()
+    for c in CATEGORICAL_FEATURES:
+        X = X.join(pd.get_dummies(df[c].fillna("missing"), prefix=c, dtype=float))
+    return X, df["label_top3_next"].values
+
+
+def rolling_backtest(df: pd.DataFrame, test_months, models: dict, group_holdout: bool = False, seed: int = 42):
+    """For each test month M: train on rows with month <= M-1 (their labels, from month <= M, are known
+    by the end of M), score month M. If group_holdout, ~30% of clients (chosen per fold) are removed
+    from training and only they are scored. Returns per-month metrics and the scored test rows."""
+    from sklearn.metrics import average_precision_score, roc_auc_score
+    rng = np.random.default_rng(seed)
+    rows, scored = [], []
+    X_all, y_all = make_xy(df)
+    for m in pd.to_datetime(test_months):
+        tr = df["month"] < m
+        te = df["month"] == m
+        if group_holdout:
+            clients = df.loc[te, "client_hash_id"].unique()
+            held = set(rng.choice(clients, size=max(1, int(0.3 * len(clients))), replace=False))
+            is_held = df["client_hash_id"].isin(held)
+            tr, te = tr & ~is_held, te & is_held
+        part = df.loc[te, ["month", "client_hash_id", "content_hash_id", "label_top3_next"]].copy()
+        part["score_rule"] = rule_score(df.loc[te]).values
+        for name, make in models.items():
+            mdl = make().fit(X_all[tr], y_all[tr])
+            part[f"score_{name}"] = mdl.predict_proba(X_all[te])[:, 1]
+        for col in [c for c in part.columns if c.startswith("score_")]:
+            y = part["label_top3_next"].values
+            rows.append({"month": m.strftime("%Y-%m"), "method": col[6:], "n": len(part), "base_rate": y.mean(),
+                         "p@10": precision_at_k(part[col], y, 10), "p@50": precision_at_k(part[col], y, 50),
+                         "ap": average_precision_score(y, part[col]) if y.sum() else np.nan,
+                         "auc": roc_auc_score(y, part[col]) if 0 < y.sum() < len(y) else np.nan})
+        scored.append(part)
+    return pd.DataFrame(rows), pd.concat(scored)
+
+
+def default_models(seed: int = 42):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.impute import SimpleImputer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    return {
+        "logreg": lambda: make_pipeline(SimpleImputer(strategy="median", add_indicator=True), StandardScaler(),
+                                        LogisticRegression(max_iter=2000, C=0.5, class_weight="balanced")),
+        "gbt": lambda: HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05, max_leaf_nodes=31,
+                                                      min_samples_leaf=200, l2_regularization=1.0, random_state=seed),
+    }
