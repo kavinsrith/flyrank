@@ -46,7 +46,7 @@ def build():
     text = SRC.read_text()
     title = re.search(r"^# (.+)$", text, re.M).group(1).strip()
     body = re.sub(r"^# .+\n", "", text, count=1, flags=re.M)
-    html = markdown.markdown(body, extensions=["tables", "fenced_code", "attr_list"])
+    html = markdown.markdown(body, extensions=["tables", "fenced_code", "attr_list", "md_in_html"])
     FIG_DST.mkdir(parents=True, exist_ok=True)
     for name in set(re.findall(r'src="img/([\w\-.]+\.png)"', html)):
         shutil.copy(FIG_SRC / name, FIG_DST / name)
