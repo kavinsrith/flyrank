@@ -42,6 +42,25 @@ print(f"months {df.month.min():%Y-%m} to {df.month.max():%Y-%m} | {df.client_has
       f"{df.content_hash_id.nunique():,} pages | breakthrough base rate {lab.label_top3_next.mean():.2%}")
 '''
 
+
+STARTER_SETUP = """# Setup: this optional notebook runs on the starter CSV that ships in the repo (seconds, no token needed).
+import os, sys, subprocess
+if "google.colab" in sys.modules:
+    if not os.path.isdir("/content/flyrank-ml-track"):
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/kavinsrith/flyrank-ml-track",
+                        "/content/flyrank-ml-track"], check=True)
+    os.chdir("/content/flyrank-ml-track")
+else:
+    while not os.path.isdir("data/raw") and os.getcwd() != "/":
+        os.chdir("..")
+import warnings; warnings.filterwarnings("ignore")
+import numpy as np, pandas as pd, matplotlib.pyplot as plt
+pd.set_option("display.width", 160)
+df = pd.read_csv("data/raw/content_refresh_anonymized.csv")
+df["declining"] = df["trend_direction"].eq("down").astype(int)
+print(f"{len(df):,} pages, {df.client_id.nunique()} clients, declining rate {df.declining.mean():.1%}")
+"""
+
 DEV_MONTHS = '["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"]'
 
 CODE = {
@@ -507,6 +526,83 @@ fig3.savefig("work/figures/reason_codes_top50.png", dpi=150)
 print("Saved figures to work/figures/ for the deployed paper.")
 ''',
 },
+}
+
+CODE["w04_signal_audit"] = {
+1: STARTER_SETUP + """
+cols = ["impressions_90d", "ctr", "avg_position", "word_count", "days_since_last_update", "content_age_days"]
+print(df[cols].describe(percentiles=[.5, .9, .99]).T[["mean", "50%", "90%", "99%", "max"]].round(2).to_string())
+fig, axes = plt.subplots(1, 3, figsize=(11, 3))
+for ax, c in zip(axes, ["impressions_90d", "ctr", "word_count"]):
+    np.log1p(df[c].fillna(0)).plot.hist(bins=50, ax=ax, title=f"log1p({c})")
+plt.tight_layout(); plt.show()
+""",
+2: """def verdict(effect, ok, small=0.05):
+    return "CONFIRMED" if ok and abs(effect) >= small else ("MIXED" if abs(effect) < small else "OPPOSITE")
+pos = df[(df.avg_position > 0) & (df.impressions_90d >= 100)]
+rho = pos.avg_position.corr(pos.ctr, method="spearman")
+print(f"#1 'Better position -> higher CTR': Spearman(position, CTR) = {rho:.3f} -> {verdict(rho, rho < 0)}")
+wc = df.groupby("trend_direction").word_count.median()
+eff = (wc["up"] - wc["down"]) / wc["down"]
+print(f"#2 'Longer content grows': median words up {wc['up']:.0f} vs down {wc['down']:.0f} ({eff:+.1%}) -> {verdict(eff, eff > 0)}")
+fresh = df.assign(stale=df.days_since_last_update >= 180).groupby("stale").declining.mean()
+eff3 = fresh[True] - fresh[False]
+print(f"#3 'Stale pages decline more': decline rate stale {fresh[True]:.1%} vs fresh {fresh[False]:.1%} ({eff3:+.1%} pts) -> {verdict(eff3, eff3 > 0)}")
+""",
+3: """# FlyRank's 'stale_visible_page' reason code assumes stale pages that still get traffic are decline risks
+flag = (df.days_since_last_update >= 180) & (df.impressions_90d >= 500)
+vis = df[df.impressions_90d >= 500]
+r = vis.assign(flag=flag[vis.index]).groupby("flag").declining.agg(["size", "mean"]).round(3)
+print("Decline rate among visible pages (>=500 impressions), flagged vs not:"); print(r.to_string())
+print("Per-client check (share of clients where flagged pages decline more):",
+      round((vis.assign(flag=flag[vis.index]).groupby(["client_id", "flag"]).declining.mean().unstack().dropna()
+             .pipe(lambda t: (t[True] > t[False]).mean())), 2))
+""",
+4: """print("See the markdown above. Numbers come from sections 2-3.")
+""",
+}
+CODE["w03_feature_leakage_check"] = {
+1: STARTER_SETUP + """
+feat = pd.DataFrame(index=df.index)
+for c in ["impressions_90d", "clicks_90d", "sessions_90d"]:
+    feat[f"log_{c}"] = np.log1p(df[c])
+feat["ctr"] = df.ctr
+feat["avg_position"] = df.avg_position.where(df.avg_position > 0)      # 0 = no data, not rank 0
+feat["has_position"] = (df.avg_position > 0).astype(int)
+feat["word_count"] = df.word_count
+feat["has_word_count"] = df.word_count.notna().astype(int)             # missingness follows content_type
+feat["content_age_days"] = df.content_age_days
+feat["days_since_last_update"] = df.days_since_last_update
+feat["engagement_rate"] = df.engagement_rate
+feat = feat.join(pd.get_dummies(df.content_type, prefix="type", dtype=float)).join(pd.get_dummies(df.main_intent, prefix="intent", dtype=float))
+print(feat.shape); feat.describe().T[["count", "mean", "50%"]].round(2).head(12)
+""",
+2: """notes = pd.DataFrame({"missing_share": feat.isna().mean().round(3)}).head(11)
+notes["available_before_prediction?"] = ["yes (90d window)"] * 3 + ["yes", "yes", "yes", "yes (metadata)", "yes", "yes", "yes", "yes"]
+notes
+""",
+3: """from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.metrics import average_precision_score
+from sklearn.model_selection import GroupShuffleSplit
+y = df.declining.values
+tr, te = next(GroupShuffleSplit(n_splits=1, test_size=0.3, random_state=42).split(feat, y, df.client_id))
+def ap(X):
+    m = HistGradientBoostingClassifier(random_state=42).fit(X.iloc[tr], y[tr])
+    return average_precision_score(y[te], m.predict_proba(X.iloc[te])[:, 1])
+X_leak1 = feat.assign(trend_pct=df.trend_pct)                                         # label is computed from it
+X_leak2 = feat.assign(imp_change=np.log1p(df.impressions_last_30d) - np.log1p(df.impressions_prev_30d))  # same window as the label
+res = pd.Series({"clean feature vector": ap(feat), "+ trend_pct (label source)": ap(X_leak1),
+                 "+ last30 vs prev30 impressions (label window)": ap(X_leak2)}).round(3)
+print(f"client-holdout average precision, base rate {y[te].mean():.3f}:"); print(res.to_string())
+""",
+4: """excluded = pd.DataFrame([
+    ("trend_direction / trend_pct", "the label is computed from them"),
+    ("impressions_last_30d / impressions_prev_30d (and clicks, sessions)", "they define the trend window, so the label is inside them"),
+    ("content_id / client_id", "pseudonymized IDs: grouping only"),
+    ("age_tier, freshness_tier, *_tier", "duplicates of numeric columns already in the vector"),
+    ("provider_used / model_used", "production metadata, not a page signal")], columns=["field", "why excluded"])
+excluded
+""",
 }
 
 
