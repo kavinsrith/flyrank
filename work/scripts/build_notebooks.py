@@ -408,7 +408,7 @@ print(f"Scoring month {cur.month.max():%Y-%m} -> predicting {cur.month.max() + p
 queue.head(25)[["content_hash_id", "pos", "best_day_pos", "pos_delta_1", "imps", "p_top3_next", "reason_codes", "action", "confidence"]].round(3)
 ''',
 2: '''print("Action mix in the top 50:"); print(queue.head(50).action.value_counts().to_string())
-print("\nAction mix in the top 200:"); print(queue.head(200).action.value_counts().to_string())
+print("\\nAction mix in the top 200:"); print(queue.head(200).action.value_counts().to_string())
 print("\\nConfidence mix in the top 50:"); print(queue.head(50).confidence.value_counts().to_string())
 print(f"\\nTop 50 spread over {queue.head(50).client_hash_id.nunique()} clients (pseudonymized).")
 ''',
