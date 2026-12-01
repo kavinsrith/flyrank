@@ -2,7 +2,7 @@
 title: Which pages break into Google's top 3 next month?
 subtitle: A leakage-checked, time-aware ranking study on 79 million rows of search data
 author: Kavin Sritharan
-affiliation: McMaster University · FlyRank ML Internship (Applied Search Intelligence track)
+affiliation: FlyRank ML Internship (Applied Search Intelligence track)
 repo: https://github.com/kavinsrith/flyrank-ml-track
 ---
 
