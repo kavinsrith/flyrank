@@ -167,7 +167,6 @@ def build():
 <div class="meta">
 <div><b>Author</b>{meta['author']}</div>
 <div><b>Affiliation</b>{meta['affiliation']}</div>
-<div><b>Published</b>{meta['date']}</div>
 <div><b>Code &amp; notebooks</b><a href="{repo}">GitHub repository</a></div>
 </div>
 </header>
