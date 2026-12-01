@@ -1,147 +1,133 @@
-# FlyRank ML Internship — Starter Repo
+# Top-3 Breakthrough Queue
 
-**Applied Search Intelligence: Google Search Ranking & Discoverability**
+**Which pages break into Google's top 3 next month?** This project ranks every page sitting at positions 3-20 by how likely it is to average a top-3 position next month, then turns the top of that list into a short, reason-coded review queue for content editors.
 
-This is the starting point for the FlyRank ML Internship. You **clone it into your own public
-repo** (one click — *Use this template*), build everything there, and submit that repo URL on
-each assignment in your portal — it's your workspace, your submission, and your portfolio all
-at once. The rhythm is simple: do the work, commit it, submit on the card. Done.
+**Paper:** [kavinsrith.github.io/flyrank-ml-track](https://kavinsrith.github.io/flyrank-ml-track/) · **Data:** FlyRank ML Internship warehouse (79M daily rows, pseudonymized) · **Stack:** Python, DuckDB, scikit-learn, Colab
 
-Everything here runs on a small **anonymized** slice of real FlyRank search data. No credentials,
-no private client data, no setup headaches.
+## What it does, and for whom
 
-> **New here?** Two reads: **[SETUP.md](SETUP.md)** (GitHub, Colab, and data access — ten
-> minutes, with every silent pitfall flagged), then **[GUIDE.md](GUIDE.md)** (every file
-> explained, what to edit vs. leave alone, and where your own work goes — five minutes).
+A content team might have ~70,000 pages ranking just outside the top 3 and time to review about 50 a month. Pages in the top 3 get most of the clicks, so the useful question is *which near-misses are closest to tipping over*. This project answers that every month with:
 
----
+- a **ranked queue** of candidate pages, capped at 10 per client so one big site can't take over the list
+- a **reason code** on every row (`close_to_top3`, `touched_top3_this_month`, `position_improving`, `impressions_rising`)
+- a **confidence label** and a suggested action, usually *protect + polish* (tighten title and intro, add internal links, no big rewrites)
 
-## Quickstart — first win in 2 minutes
+It's built for SEO and content leads, with a human checking every row before anything changes on a site. It doesn't forecast traffic, and it doesn't claim that editing a page causes it to move.
 
-The fastest path is Google Colab (one click, zero install). Open Notebook 1 and run all cells:
+## Architecture
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/notebooks/01_first_look_and_discovery.ipynb?flush_cache=true)
- **Week 1 — Run it, then discover a real truth yourself**
+```mermaid
+flowchart LR
+    A[HF warehouse<br/>78.8M daily rows] -->|snapshot_download once| B[(DuckDB<br/>Parquet views)]
+    B --> C[page-month panel<br/>positions 3-20, 100+ impressions]
+    C --> D[features from month M<br/>24 columns, leakage-checked]
+    C --> E[label from month M+1<br/>avg position ≤ 3, 50+ impressions]
+    D --> F{rolling monthly<br/>backtest}
+    E --> F
+    F --> G[v1: rule baseline]
+    F --> H[v2: gradient-boosted trees]
+    H --> I[review queue<br/>scores + reason codes<br/>+ confidence + 10/client cap]
+    G -. fallback if v2 trails .-> I
+```
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/notebooks/02_your_first_readable_model.ipynb?flush_cache=true)
- **Week 2 — The model is just a rule you can read**
+All the shared logic lives in one module, [`work/scripts/panel.py`](work/scripts/panel.py): downloading the data, building the panel, features, the rule, backtesting and metrics. Each notebook imports it, so every week's numbers come from the same code.
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/notebooks/03_working_with_the_full_release.ipynb?flush_cache=true)
- **Weeks 3+ — The full release (~79M rows) via DuckDB, no download needed** — hosted at
- [`FlyRank/internship-warehouse`](https://huggingface.co/datasets/FlyRank/internship-warehouse) (gated: request access + accept the data-use terms, approval is instant)
+## Setup (about 10 minutes)
 
----
+**1. Get data access.** Make a free [Hugging Face](https://huggingface.co) account, open [`FlyRank/internship-warehouse`](https://huggingface.co/datasets/FlyRank/internship-warehouse), click *Agree and access* (approval is instant), then create a **Read** token under *Settings → Access Tokens*.
 
-## Your assignment notebooks — open, fill, save, done
+**2a. Colab (easiest, no install).** Open any notebook in the table below in Colab (*File → Open notebook → GitHub* and paste this repo's URL). Add your token under the key icon (*Secrets*) as `HF_TOKEN`, switch on notebook access, then *Runtime → Run all*. The first cell clones the repo and downloads the release (~1.2 GB) once per session.
 
-Every assignment is one pre-named skeleton notebook in `work/notebooks/`. Click its badge,
-fill the sections in order, then **File → Save a copy in GitHub → OK** — the dialog is
-already pre-filled with your repo and the right path.
-
-> **The badges know whose repo they're in.** About 30 seconds after you create your copy, an
-> automatic commit ("Point Colab badges at this copy") rewires every badge in it to open
-> **your** notebooks — with your saved work — instead of the shared read-only ones. Reading
-> this on the shared starter page? The badges below open blank previews; make your copy
-> first ([SETUP.md](SETUP.md), Moment 1).
-
-| Week | Card | Notebook | Open |
-|---|---|---|---|
-| 1 | ML-02 | `w01_research_question` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w01_research_question.ipynb?flush_cache=true) |
-| 2 | ML-03 | `w02_ml_task_framing` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w02_ml_task_framing.ipynb?flush_cache=true) |
-| 3 | ML-04 | `w03_data_contract` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w03_data_contract.ipynb?flush_cache=true) |
-| 3 | ML-05 | `w03_feature_leakage_check` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w03_feature_leakage_check.ipynb?flush_cache=true) |
-| 4 | ML-06 | `w04_signal_audit` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w04_signal_audit.ipynb?flush_cache=true) |
-| 4 | ML-07 | `w04_baseline_score` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w04_baseline_score.ipynb?flush_cache=true) |
-| 5 | ML-08 | `w05_model` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w05_model.ipynb?flush_cache=true) |
-| 6 | ML-09 | `w06_validation_audit` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w06_validation_audit.ipynb?flush_cache=true) |
-| 7 | ML-10 | `w07_action_playbook` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/w07_action_playbook.ipynb?flush_cache=true) |
-| 8 | ML-11 | `capstone` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/kavinsrith/flyrank-ml-track/blob/main/work/notebooks/capstone.ipynb?flush_cache=true) |
-
-Badges not opening *your* copy? Colab's built-in opener always works: **File → Open notebook
-→ GitHub tab** → paste `github.com/you/your-repo` → pick the notebook.
-
-### Prefer local?
+**2b. Local.** Python 3.10+:
 
 ```bash
-git clone <this-repo-url>
-cd flyrank-ml-internship-starter
-pip install -r requirements.txt          # or: uv pip install -r requirements.txt
-python scripts/run_all.py
+git clone https://github.com/kavinsrith/flyrank-ml-track
+cd flyrank-ml-track
+pip install -r requirements.txt
+export HF_TOKEN=hf_your_read_token        # never commit this
+jupyter lab work/notebooks/               # or run the usage example below
 ```
 
-That runs the whole pipeline on the bundled sample and writes results to `outputs/`.
+Data is cached in `~/fr_warehouse` (set `FR_DATA_DIR` to change it). Nothing from the dataset is ever written into the repo, and CI fails any commit that tries.
 
----
+## Usage
 
-## What you get
+**Rerun the whole study:** run the notebooks in order. Each one is executed and committed with its outputs, so you can also just read them on GitHub.
 
-| Path | What it is |
+| Notebook | What you get |
 |---|---|
-| `notebooks/` | Week 1–2 **first-win notebooks** (Colab-ready). Start here. |
-| `scripts/01–05` + `run_all.py` | The runnable reference pipeline: prepare → baseline → train → evaluate → PDF. |
-| `data/raw/content_refresh_anonymized.csv` | The anonymized starter dataset (~30k pages). |
-| `outputs/` | Example outputs so you can see the **target shape** (`model_report.md`, `refresh_queue_sample.csv`, `charts/`). |
-| `work/` | **Your space.** Lane experiments and your capstone live here — see `work/README.md`. |
-| `docs/` | The core docs + the data dictionary (see below). |
+| [`w01_research_question`](work/notebooks/w01_research_question.ipynb) | The question and the lane |
+| [`w02_ml_task_framing`](work/notebooks/w02_ml_task_framing.ipynb) | Task type, label, metric |
+| [`w03_data_contract`](work/notebooks/w03_data_contract.ipynb) | Grain, time windows, data-quality checks |
+| [`w04_baseline_score`](work/notebooks/w04_baseline_score.ipynb) | The v1 rule and its top-20 |
+| [`w05_model`](work/notebooks/w05_model.ipynb) | v2 models vs the rule, feature importance, errors |
+| [`w06_validation_audit`](work/notebooks/w06_validation_audit.ipynb) | Split comparison, sealed month, leakage audit |
+| [`w07_action_playbook`](work/notebooks/w07_action_playbook.ipynb) | The July 2026 queue, human review, monitoring |
+| [`capstone`](work/notebooks/capstone.ipynb) | Paper figures and results end to end |
 
-### Read these (in `docs/`)
+**Use the module directly**, for example to backtest and build a queue:
 
-1. **`ml-core-foundation-framework.md`** — the first-principles map of ML as a whole system. The backbone of the live sessions.
-2. **`ml-intern-dataset-and-lane-guide.md`** — how to use the data safely, the capstone workflow, and the analysis "lanes" you can pick from.
-3. **`intern-free-tooling-guide.md`** — the zero-budget tool stack (Python, Colab, free AI assistants). You never need to pay for anything.
-4. **`data-dictionary.md`** — all 44 columns: meaning, scale, and gotchas. Keep it open while you work.
+```python
+import sys; sys.path.insert(0, "work/scripts")
+import panel as P
 
----
+con = P.connect()                      # downloads the release once, opens DuckDB views
+df = P.build_dataset(con)              # page-month panel: features + label_top3_next
 
-## The pipeline (what `run_all.py` does)
+# 1) Backtest: v1 rule vs v2 models, month by month
+metrics, scored = P.rolling_backtest(df, ["2026-03", "2026-04"], P.default_models())
+print(metrics.groupby("method")[["p@10", "p@50", "ap"]].mean().round(3))
 
-```text
-01_prepare_features.py   clean + build the feature vector, define the label
-02_baseline_score.py     a transparent hand-rule "fix this first" score
-03_train_model.py        logistic regression, decision tree, random forest (client-holdout split)
-04_evaluate_and_export.py  ranked queue + charts + Markdown report
-05_build_pdf_report.py   a shareable PDF summary
+# 2) Score the newest month and build a capped review queue
+train, live = P.labeled(df), df[df.is_scoring_month == 1].copy()
+X_tr, y_tr = P.make_xy(train)
+X_live, _ = P.make_xy(live)
+X_live = X_live.reindex(columns=X_tr.columns, fill_value=0)
+model = P.default_models()["gbt"]().fit(X_tr, y_tr.astype(int))
+live["score"] = model.predict_proba(X_live)[:, 1]
+live["why"] = live.apply(P.reason_codes, axis=1)
+queue = live.sort_values("score", ascending=False).groupby("client_hash_id").head(10).head(50)
+print(queue[["client_hash_id", "content_hash_id", "pos", "score", "why"]])
 ```
 
-On the bundled sample, the learned model clearly beats the hand-written rule at picking the right
-pages to review first (**Precision@50 ≈ 0.24 → 0.74**; the model number can land 0.68–0.74
-depending on library versions — the ~3x lift is the point). The notebooks compute these numbers
-live, so they always reflect the current data and environment.
+**Rebuild the paper:** `python work/scripts/make_paper_figures.py && python work/scripts/build_paper.py` writes `docs/index.html`, which GitHub Pages serves.
 
-**Teaching point:** the model is the capstone, but the *workflow* is the lesson —
-`problem framing → data cleaning → baseline → first model → evaluation → explainable recommendation`.
+## Results: v2 eval
 
----
+**v1** is the rule `-(position - 3) + 1[improved 1+ spots] + 1[hit the top 3 on any day]`. **v2** is gradient-boosted trees on 24 features, chosen by a selection rule fixed before testing. Every model trains only on months before the one it's scored on.
 
-## Data safety (read `DATA_USE.md`)
+| Evaluation | Base rate | Method | P@10 | P@50 | Avg. precision |
+|---|---|---|---|---|---|
+| Dev months (Jan-Apr 2026), rolling split | 2.2% | v1 rule | 0.175 | 0.160 | 0.101 |
+| | | **v2 trees** | **0.275** | **0.250** | **0.137** |
+| Sealed month (May → Jun 2026), opened once | 1.6% | **v1 rule** | **0.40** | **0.40** | 0.107 |
+| | | v2 trees | 0.10 | 0.18 | 0.122 |
+| Unseen clients (dev months) | | **v1 rule** | | | **0.112** |
+| | | v2 trees | | | 0.094 |
 
-- Only the small **anonymized** CSV ships here — no client names, domains, URLs, titles, or keywords.
-- **Never** add raw private client data to this repo or your fork. Need more data? Request an approved
-  release from your mentor — never export it yourself.
-- Don't paste client data into third-party AI tools.
-- Frame every result as **observed / measured / directional / decision-support** — never
-  "I predicted Google's algorithm."
+What this means:
 
-The `.gitignore` blocks datasets by default, and CI fails any commit that includes a dataset.
+- On the dev months, v2 finds more breakthroughs at the top of the list (P@10 0.275 vs 0.175) and ranks the whole list better.
+- On the sealed month, v2 still ranked the full list better, but the rule had more hits in its top 50. Logistic regression (also tested) landed in between, with the best sealed-month average precision (0.139).
+- A random 80/20 split would have reported average precision 0.365 for the same model, **2.7x** the honest number, which is why every evaluation here is split by time.
+- The leakage audit passed: shuffled labels drop to the base rate, and a deliberately planted leak jumps to 0.991, so the audit is able to catch one.
+- In the monthly backtest, v2 beat the rule on P@50 in 6 of 8 months.
 
----
+Full numbers are in [`work/outputs/validation_metrics.json`](work/outputs/validation_metrics.json) and [`work/outputs/playbook_summary.json`](work/outputs/playbook_summary.json).
 
-## Assignments & schedule
+## Limitations
 
-Weekly assignments, live events, and the capstone live on **your portal board** (your
-enrollment email has your access link). This repo is the shared technical foundation they all
-build on — and the `skills/` folder here is the instruction library for your AI assistant
-(start at [skills/README.md](skills/README.md)).
+1. **The rule can win at the top of the list.** It beat v2 in the top 50 on the sealed month. The queue falls back to the rule if v2 trails it for two months in a row.
+2. **It doesn't transfer to new clients.** On sites the model never saw, the rule is about as good, so use the rule for a brand-new client.
+3. **A regime shift dominates.** In spring 2026 the share of pages in the top 3 fell from ~9% to 0.6% across every client at once, likely a Google update or a Search Console reporting change. No ranking can find breakthroughs that aren't happening.
+4. **Decision support, not causation.** There's no edit log and no experiment, so the queue says where to look, not that working on a page makes it rise.
+5. **Hard cutoff at position 3.** A low-volume page drifting from 3.05 to 2.95 counts as a breakthrough. 28 of the current top 50 are flagged for low volume or a volatile position.
+6. **One panel of sites.** These are associations in one pseudonymized dataset, not claims about how Google ranks pages.
 
-**First time with GitHub?** You need exactly four things (full walkthrough: [SETUP.md](SETUP.md)):
-1. A free account at github.com.
-2. Your own copy of this repo: **Use this template → Create a new repository** → public.
-   (One click — brings the notebooks, `work/`, and the CI leak-guard with it.)
-3. In Colab: *File → Save a copy in GitHub* — opened from your copy's badges, the dialog is
-   already pre-filled with your repo and path, so it's just OK (Colab handles auth).
-4. That's your submission repo — share its **github.com/you/your-repo** URL with Assignment 1
-   (never a colab.research.google.com or drive.google.com link).
+## Data and safety
 
----
+Only pseudonymized IDs and aggregates appear anywhere in this repo: no client names, domains, URLs or queries. The data stays on Hugging Face under its [data-use terms](DATA_USE.md), and `.gitignore` plus CI block datasets from being committed.
 
-*Track leads: Mirza Ašćerić (ML) · Hole (data engineering). Code under MIT (see `LICENSE`); data under `DATA_USE.md`.*
+## Credits
+
+Built on the [FlyRank ML Internship dataset](https://flyrank.ai) and starter repo (original README kept in [`STARTER.md`](STARTER.md)). By [Kavin Sritharan](https://www.linkedin.com/in/kavin-sritharan). Code under MIT ([`LICENSE`](LICENSE)).
